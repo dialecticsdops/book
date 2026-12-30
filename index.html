@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Dialectics Issue 1 in 3D</title>
+<meta name="claude:search" content="An interactive 3D copy of Dialectics, a student-led political science journal, Volume 1 Issue 1. Open the cover, turn all 56 pages by tapping or dragging, zoom in to read and jump to a paper from the contents page. A blue flip book on a pink background.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Anek;src:url(anek.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:light;--pink:#FF7086;--plum:#372046}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--pink);color:var(--plum);font:500 16px/1.3 Anek,"Segoe UI",system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+#stage{flex:1;min-height:0;position:relative;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none}
+#stage.zoom{touch-action:none}#stage canvas{display:block;position:absolute;inset:0}
+nav{display:flex;align-items:center;justify-content:center;gap:4px;padding:2px 8px 10px;flex-wrap:wrap}
+button,nav a{min-width:44px;height:44px;padding:0 12px;border:0;background:none;color:inherit;font:600 16px/44px Anek,"Segoe UI",system-ui,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
+button svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+button:hover,nav a:hover{background:var(--plum);color:#fff}button:disabled{opacity:.35;background:none;color:inherit;cursor:default}
+:focus-visible{outline:3px solid var(--plum);outline-offset:-3px}
+#where{min-width:104px;text-align:center}
+nav a{text-decoration:underline;text-underline-offset:.2em}[hidden]{display:none!important}
+#plain{margin:auto;text-align:center;padding:20px}#plain img{height:min(60vh,420px);display:block;margin:0 auto 16px}#plain a{color:inherit}
+@media(max-width:560px){nav{gap:0;min-height:100px;align-content:flex-start}button,nav a{padding:0 9px}#where{min-width:92px}}
+</style></head><body>
+<div id="stage" role="img" aria-label="A 3D copy of Dialectics, Volume 1 Issue 1"></div>
+<nav aria-label="Book controls">
+<button id="prev" aria-label="Previous page"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+<span id="where" aria-live="polite">Tap to open</span>
+<button id="next" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+<button id="toc">Contents</button>
+<button id="zoom" aria-label="Zoom in to read" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M7.5 10.5h6M10.5 7.5v6"/></svg></button>
+<a id="paper" target="_blank" rel="noopener" hidden>Read this paper</a>
+</nav>
+<script type="importmap">{"imports":{"three":"./three.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {Book,N} from './book.js';
+const $=i=>document.getElementById(i), stage=$('stage'), SITE='https://palaijournal.stcp.ac.in/ojs/index.php/dialectics/';
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), mix=(a,b,t)=>a+(b-a)*t, ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// [first image page, last image page, article id, top and bottom of its line on the contents page]
+const PAPERS=[[9,13,93,.215,.268],[14,16,95,.272,.325],[17,20,98,.327,.382],[21,27,99,.42,.492],[28,32,100,.495,.547],[33,40,101,.55,.603],[41,46,102,.605,.678],[47,50,104,.68,.733],[51,54,105,.772,.826]], TOC=8;
+let R;try{R=new THREE.WebGLRenderer({antialias:true})}catch(e){stage.innerHTML='<div id="plain"><img src="01.webp" alt="Cover of Dialectics, Issue 1">This browser can\'t show the 3D copy. <a target="_blank" href="'+SITE+'issue/view/7">Open Issue 1</a></div>';document.querySelector('nav').hidden=true;throw e}
+R.setPixelRatio(Math.min(devicePixelRatio||1,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;stage.prepend(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color('#FF7086');const C=new THREE.PerspectiveCamera(26,1,.1,60);
+S.add(new THREE.HemisphereLight(0xffffff,0xffeef1,2.05));
+const L=new THREE.DirectionalLight(0xffffff,1.35);L.position.set(-1.5,1.7,4.6);L.castShadow=true;L.shadow.mapSize.set(2048,2048);Object.assign(L.shadow.camera,{left:-2,right:2,top:2,bottom:-2,near:.5,far:9});L.shadow.radius=5;L.shadow.bias=-.0004;L.shadow.normalBias=.005;S.add(L);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.ShadowMaterial({color:0x372046,opacity:.34}));floor.receiveShadow=true;floor.position.z=-.004;S.add(floor);
+const loader=new THREE.TextureLoader();
+const B=new Book(i=>{const t=loader.load(String(i).padStart(2,'0')+'.webp',()=>wake());t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,R.capabilities.getMaxAnisotropy());return t});
+const spin=new THREE.Group();spin.add(B.g);S.add(spin);
+
+const turn=Array(N).fill(0), v={yaw:.06,yawT:.06,zoom:0,zoomT:0,px:0,py:0,pxT:0,pyT:0,tilt:0,tiltT:0};
+let k=0, grab=null, peek=still?0:1, t0=0, busy=true, last=0;
+const near=()=>{for(let i=k-3;i<=k+3;i++)B.load(i)};
+const wake=()=>{if(!busy){busy=true;last=0;requestAnimationFrame(frame)}};
+function label(){
+  const l=2*k,r=2*k+1,n=p=>p>=4&&p<=54?p-3:0;
+  $('where').textContent=k==0?'Tap to open':k==N?'Back cover':n(l)&&n(r)?`Pages ${n(l)}–${n(r)}`:n(r)?`Page ${n(r)}`:n(l)?`Page ${n(l)}`:'Opening pages';
+  if(k==N-1)$('where').textContent='Last page';
+  $('prev').disabled=k==0;$('next').disabled=k==N;
+  const p=k&&k<N?PAPERS.find(q=>r>=q[0]&&r<=q[1])||PAPERS.find(q=>l>=q[0]&&l<=q[1]):null;
+  $('paper').hidden=!p;if(p){$('paper').href=SITE+'article/view/'+p[2];$('paper').textContent=p[2]==105?'Read the interview':'Read this paper'}
+}
+function go(n){n=clamp(n,0,N);if(n==k&&!grab)return wake();k=n;peek=0;near();label();aim(0);wake()}
+const goPage=p=>{go(p>>1);aim(p&1);wake()};
+// where the zoomed view starts: the top of the left or right page on phones, the spread on wide screens
+const slim=()=>W<H*1.25;
+function aim(right){const top=v.zoomT?Math.max(0,.74-Math.max(.56*H/W,.4)):0;v.pyT=top;v.pxT=!v.zoomT||k==0||k==N||!slim()?0:right?.5:-.5}
+function step(d){if(v.zoomT&&slim()&&k>0&&k<N){if(d>0&&v.pxT<0){aim(1);return wake()}if(d<0&&v.pxT>0){aim(0);return wake()}}go(k+d);if(d<0){aim(1);wake()}}
+function setZoom(z){v.zoomT=z;stage.classList.toggle('zoom',!!z);$('zoom').setAttribute('aria-pressed',!!z);$('zoom').setAttribute('aria-label',z?'Zoom out':'Zoom in to read');aim(PAPERS.some(p=>p[0]==2*k+1));wake()}
+
+let W=1,H=1;new ResizeObserver(()=>{W=stage.clientWidth||1;H=stage.clientHeight||1;R.setSize(W,H);C.aspect=W/H;C.updateProjectionMatrix();wake()}).observe(stage);
+let fitH=1;
+function camera(){
+  const done=turn.reduce((a,b)=>a+b,0), open=ease(done)*(1-ease(done-(N-1)));
+  B.g.position.x=-.5*(1-ease(done))+.5*ease(done-(N-1));
+  const tilt=mix(mix(.62,.50,open)+v.tilt,.02,v.zoom), tan=Math.tan(C.fov*Math.PI/360);
+  const hw=mix(.62,1.12,open), hh=.72*Math.cos(tilt)+.09, d1=Math.max(hw/(tan*C.aspect),hh/tan)+.35;
+  // zoomed: one page fills the width on phones, a spread on wide screens
+  const d2=Math.max(.56/(tan*C.aspect),.40/tan), d=mix(d1,Math.min(d2,d1*.62),v.zoom);
+  fitH=d*tan;const cy=mix(.03,0,v.zoom), tx=v.px,ty=v.py+cy;
+  C.position.set(tx,ty-Math.sin(tilt)*d,Math.cos(tilt)*d+.05);C.up.set(0,1,0);C.lookAt(tx,ty,.05);
+  spin.rotation.z=mix(v.yaw,0,Math.max(v.zoom,0));
+}
+function frame(now){
+  const dt=last?Math.min(.05,(now-last)/1000):.016;last=now;let moving=false;
+  // turn leaves toward the target, in order
+  const jump=turn.filter((t,i)=>Math.abs(t-(i<k?1:0))>.01).length, speed=dt*(jump>2?2.2:1.25);
+  if(peek){t0+=dt;turn[0]=t0>.7&&t0<2.7?.15*Math.sin(Math.PI*(t0-.7)/2)**2:0;if(t0>2.7)peek=0;moving=true}
+  else for(let q=0;q<N;q++){
+    const i=q;if(grab&&grab.leaf==i)continue;const goal=i<k?1:0;if(turn[i]==goal)continue;moving=true;
+    if(still){turn[i]=goal;continue}
+    const prev=goal?turn[i-1]??1:turn[i+1]??0, held=goal?(i>0&&turn[i-1]<1&&prev-raw[i]<.11):(i<N-1&&turn[i+1]>0&&raw[i]-prev<.11);
+    if(held)continue;raw[i]=clamp(raw[i]+(goal?speed:-speed),0,1);turn[i]=raw[i];if(Math.abs(turn[i]-goal)<.001)turn[i]=raw[i]=goal;
+  }
+  const s=still?1:1-Math.exp(-dt*7);for(const[a,b]of[['yaw','yawT'],['zoom','zoomT'],['px','pxT'],['py','pyT'],['tilt','tiltT']]){const e=v[b]-v[a];if(Math.abs(e)>.0006){v[a]+=e*s;moving=true}else v[a]=v[b]}
+  B.pose(turn.map((t,i)=>grab&&grab.leaf==i?t:ease(t)*.55+t*.45));camera();R.render(S,C);
+  if(moving||grab)requestAnimationFrame(frame);else{busy=false}
+}
+const raw=Array(N).fill(0);
+
+// touch and mouse
+const ray=new THREE.Raycaster(),pt=new THREE.Vector2(),fingers=new Map();let gap=0;
+function hit(e){const r=stage.getBoundingClientRect();pt.set((e.clientX-r.left)/W*2-1,1-(e.clientY-r.top)/H*2);ray.setFromCamera(pt,C);const h=ray.intersectObjects(B.leaves.flatMap(l=>l.me),false)[0];return h&&{leaf:h.object.userData.leaf,page:2*h.object.userData.leaf+1+h.object.userData.side,x:h.uv.x,y:1-h.uv.y,right:h.point.x>B.g.position.x*0+(k==0?-9:k==N?9:0)}}
+const line=h=>h&&h.page==TOC&&PAPERS.find(p=>h.y>p[3]&&h.y<p[4]&&h.x>.1&&h.x<.92);
+let down=null;
+stage.addEventListener('pointerdown',e=>{if(e.button)return;fingers.set(e.pointerId,e);
+  if(fingers.size==2){const[a,b]=[...fingers.values()];gap=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);down=null;return}
+  try{stage.setPointerCapture(e.pointerId)}catch(_){}
+  down={x:e.clientX,y:e.clientY,t:performance.now(),h:hit(e),yaw:v.yawT,tilt:v.tiltT,px:v.pxT,py:v.pyT,moved:0}});
+stage.addEventListener('pointermove',e=>{
+  if(fingers.has(e.pointerId))fingers.set(e.pointerId,e);
+  if(fingers.size==2&&gap){const[a,b]=[...fingers.values()],g=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(g>gap*1.25&&!v.zoomT){setZoom(1);gap=0}else if(g<gap*.8&&v.zoomT){setZoom(0);gap=0}return}
+  if(!down){if(e.pointerType=='mouse'){const h=hit(e);stage.style.cursor=h?'pointer':'grab'}return}
+  const dx=e.clientX-down.x,dy=e.clientY-down.y;if(Math.hypot(dx,dy)>7)down.moved=1;if(!down.moved)return;
+  if(v.zoomT){const u=2*fitH/H;v.pxT=clamp(down.px-dx*u,-1,1);v.pyT=clamp(down.py+dy*u,-.6,.6);v.px=v.pxT;v.py=v.pyT;return wake()}
+  if(down.h){ // the page follows the finger
+    if(!grab){const fwd=dx<0,leaf=fwd?k:k-1;if(leaf<0||leaf>=N||Math.abs(dx)<7)return;grab={leaf,fwd};peek=0;for(let i=0;i<N;i++)if(i!=leaf)raw[i]=turn[i]=i<k?1:0;for(let i=leaf-2;i<=leaf+3;i++)B.load(i)}
+    const span=Math.min(W,H*1.5)*.62;turn[grab.leaf]=raw[grab.leaf]=clamp(grab.fwd?-dx/span:1-dx/span,0,1);wake()}
+  else{v.yawT=clamp(down.yaw+dx/W*1.6,-.9,.9);if(e.pointerType=='mouse')v.tiltT=clamp(down.tilt-dy/H*1.2,-.45,.45);wake()}
+});
+function up(e){fingers.delete(e.pointerId);if(fingers.size<2)gap=0;if(!down)return;const d=down,dx=e.clientX-d.x,fast=Math.abs(dx)/(performance.now()-d.t+1)>.5;down=null;
+  if(grab){const g=grab,t=turn[g.leaf];grab=null;const over=e.type=='pointercancel'?!g.fwd:g.fwd?(t>.4||fast&&dx<0):!(t<.6||fast&&dx>0);const n=over?g.leaf+1:g.leaf;if(n!=k)go(n);else wake();return}
+  if(e.type=='pointercancel'||d.moved||!d.h)return;
+  const p=line(d.h);if(p&&k==TOC/2)return goPage(p[0]);
+  if(v.zoomT)return;go(d.h.right?k+1:k-1)}
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+stage.addEventListener('dblclick',()=>v.zoomT&&setZoom(0));
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('toc').onclick=()=>goPage(TOC);$('zoom').onclick=()=>setZoom(v.zoomT?0:1);
+addEventListener('keydown',e=>{const m={ArrowRight:()=>step(1),ArrowLeft:()=>step(-1),Home:()=>go(0),End:()=>go(N),Escape:()=>setZoom(0)}[e.key];if(m){e.preventDefault();m()}});
+B.load(N-1);near();label();requestAnimationFrame(frame);
+window.book={go,turn,get k(){return k},get busy(){return busy},setZoom};
+</script></body></html>
